@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deja Brew — Программа лояльности</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          cream: '#FBF5EA',
+          milk: '#FFFBF3',
+          latte: '#EBDCC4',
+          espresso: '#2B1A12',
+          roast: '#4A2E20',
+          caramel: '#C98A3E',
+          caramelDark: '#A86C25'
+        },
+        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+      }
+    }
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #fff7e6 0%, #FBF5EA 55%, #F3E7D3 100%);
+    color: #2B1A12;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: 'Playfair Display', Georgia, serif; }
+  .view { display: none; }
+  .view.active { display: block; animation: fadeIn .5s ease both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+  @keyframes steam { 0% { transform: translateY(4px); opacity: 0; } 50% { opacity: .8; } 100% { transform: translateY(-8px); opacity: 0; } }
+  @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(201,138,62,.5); } 100% { box-shadow: 0 0 0 22px rgba(201,138,62,0); } }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .steam { animation: steam 2.6s ease-in-out infinite; }
+  .steam.d2 { animation-delay: .8s; }
+  .steam.d3 { animation-delay: 1.6s; }
+  .cup-pop { animation: pop .6s cubic-bezier(.2,.9,.3,1.3) both; }
+  .pulse-ring { animation: pulseRing 2s ease-out infinite; }
+  .card { background: rgba(255,251,243,.9); border: 1px solid rgba(74,46,32,.08); box-shadow: 0 10px 30px -12px rgba(43,26,18,.25); border-radius: 24px; backdrop-filter: blur(6px); }
+  .modal-bg { background: rgba(43,26,18,.65); backdrop-filter: blur(4px); }
+  #reader video { border-radius: 16px; width: 100% !important; }
+  #reader { border: none !important; }
+  .confetti { position: absolute; width: 8px; height: 14px; top: -20px; opacity: 0; border-radius: 2px; }
+  @keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(420px) rotate(540deg); opacity: 0; } }
+</style>
+</head>
+<body>
+
+<!-- ============================================================= -->
+<!-- ЭКРАН БАРИСТА (десктоп)                                        -->
+<!-- ============================================================= -->
+<main id="view-barista" class="view">
+  <div class="max-w-6xl mx-auto px-8 py-8">
+    <header class="flex items-center justify-between mb-10">
+      <div class="logo-slot" data-size="52"></div>
+      <div class="flex items-center gap-3 text-sm text-roast/70">
+        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 border border-roast/10">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Касса открыта
+        </span>
+        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 border border-roast/10">
+          <i data-lucide="user-round" class="w-4 h-4"></i> Бариста
+        </span>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-5 gap-8 items-start">
+      <!-- QR карточка -->
+      <section class="card col-span-3 p-10 text-center relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-caramel/10"></div>
+        <div class="absolute -bottom-28 -left-20 w-72 h-72 rounded-full bg-latte/60"></div>
+        <div class="relative">
+          <div class="flex justify-center mb-4"><div class="logo-slot" data-size="40" data-compact="1"></div></div>
+          <h1 class="serif text-4xl font-bold text-espresso">Покажите гостю QR-код</h1>
+          <p class="mt-2 text-roast/70 text-lg">Гость наводит камеру телефона — и получает +1 кофе в карту лояльности</p>
+
+          <div class="mt-8 inline-block p-6 bg-white rounded-3xl shadow-xl border border-roast/10 relative">
+            <div id="qrcode" class="flex items-center justify-center"></div>
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div class="bg-white rounded-2xl p-2 shadow-md border border-roast/10">
+                <svg width="44" height="44" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="32" cy="32" r="30" fill="#2B1A12"/>
+                  <path d="M18 28h24v8a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10v-8z" fill="#F3D9A8"/>
+                  <path d="M42 30h3a4 4 0 0 1 0 8h-3" stroke="#F3D9A8" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                  <path d="M26 24c0-3 3-3 3-6M33 24c0-3 3-3 3-6" stroke="#C98A3E" stroke-width="2" stroke-linecap="round" fill="none"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <p class="mt-6 text-sm text-roast/50 break-all max-w-md mx-auto" id="qr-url"></p>
+          <p id="file-warning" class="hidden mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 max-w-md mx-auto">
+            Страница открыта как локальный файл. Чтобы телефон смог открыть ссылку, разместите файл на https-хостинге (Netlify Drop, GitHub Pages и т.п.).
+          </p>
+        </div>
+      </section>
+
+      <!-- Сводка -->
+      <aside class="col-span-2 space-y-5">
+        <div class="card p-6">
+          <div class="flex items-center justify-between mb-1">
+            <h2 class="text-lg font-semibold">Сводка за смену</h2>
+            <span class="text-xs text-roast/50" id="today-date"></span>
+          </div>
+          <p class="text-sm text-roast/60 mb-5">Демо-данные для презентации</p>
+
+          <div class="grid grid-cols-1 gap-4">
+            <div class="flex items-center gap-4 p-4 rounded-2xl bg-white/80 border border-roast/5">
+              <div class="w-12 h-12 rounded-xl bg-espresso text-cream flex items-center justify-center"><i data-lucide="coffee" class="w-6 h-6"></i></div>
+              <div>
+                <div class="text-3xl font-bold leading-none">148</div>
+                <div class="text-sm text-roast/60 mt-1">Выдано кофе</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 p-4 rounded-2xl bg-white/80 border border-roast/5">
+              <div class="w-12 h-12 rounded-xl bg-caramel text-white flex items-center justify-center"><i data-lucide="gift" class="w-6 h-6"></i></div>
+              <div>
+                <div class="text-3xl font-bold leading-none">23</div>
+                <div class="text-sm text-roast/60 mt-1">Бесплатных кофе</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 p-4 rounded-2xl bg-white/80 border border-roast/5">
+              <div class="w-12 h-12 rounded-xl bg-roast text-cream flex items-center justify-center"><i data-lucide="users" class="w-6 h-6"></i></div>
+              <div>
+                <div class="text-3xl font-bold leading-none">96</div>
+                <div class="text-sm text-roast/60 mt-1">Гостей за день</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card p-5 flex items-start gap-3 text-sm text-roast/80">
+          <i data-lucide="info" class="w-5 h-5 text-caramel shrink-0 mt-0.5"></i>
+          <p>Каждые 4 кофе — пятый в подарок: на 4-м сканировании гость получает бесплатный кофе, и цикл начинается заново.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<!-- ============================================================= -->
+<!-- ЭКРАН ГОСТЯ (телефон)                                          -->
+<!-- ============================================================= -->
+<main id="view-guest" class="view">
+  <div class="max-w-md mx-auto px-4 pt-5 pb-12">
+    <header class="flex items-center justify-between mb-5">
+      <div class="logo-slot" data-size="38"></div>
+      <div class="w-10 h-10 rounded-full bg-white/80 border border-roast/10 flex items-center justify-center">
+        <i data-lucide="user-round" class="w-5 h-5 text-roast"></i>
+      </div>
+    </header>
+
+    <!-- Карта лояльности -->
+    <section class="rounded-[28px] p-5 text-cream relative overflow-hidden shadow-2xl" style="background: linear-gradient(145deg,#3a2217 0%,#2B1A12 60%,#1e110b 100%);">
+      <div class="absolute -top-16 -right-12 w-48 h-48 rounded-full" style="background: rgba(201,138,62,.18)"></div>
+      <div class="absolute -bottom-20 -left-10 w-48 h-48 rounded-full" style="background: rgba(201,138,62,.1)"></div>
+      <div class="relative">
+        <div class="flex items-center justify-between">
+          <div class="logo-slot" data-size="30" data-light="1"></div>
+          <span class="text-xs tracking-widest uppercase text-caramel font-semibold">Карта лояльности</span>
+        </div>
+
+        <div class="mt-6 grid grid-cols-4 gap-3" id="cups"></div>
+
+        <div class="mt-5 flex items-end justify-between">
+          <div>
+            <div class="text-3xl font-bold leading-none" id="progress-num">0 / 4</div>
+            <div class="text-sm text-cream/70 mt-1" id="progress-text">До бесплатного кофе: 4</div>
+          </div>
+          <div class="text-right text-xs text-cream/50">4-й кофе — в подарок</div>
+        </div>
+
+        <div class="mt-4 h-2 rounded-full bg-white/10 overflow-hidden">
+          <div id="progress-bar" class="h-full rounded-full transition-all duration-700" style="width:0; background: linear-gradient(90deg,#C98A3E,#F0C27A);"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Кнопка сканирования -->
+    <section class="mt-7 flex flex-col items-center">
+      <button id="btn-scan" class="pulse-ring w-full py-5 rounded-2xl text-white font-semibold text-lg flex items-center justify-center gap-3 shadow-xl active:scale-[.98] transition" style="background: linear-gradient(135deg,#D69A4A,#A86C25);">
+        <i data-lucide="scan-line" class="w-6 h-6"></i> Отсканировать QR
+      </button>
+      <p class="mt-3 text-sm text-roast/60 text-center">Наведите камеру на QR-код у бариста</p>
+    </section>
+
+    <!-- Акции -->
+    <section class="mt-9">
+      <h2 class="serif text-2xl font-bold mb-3">Акции</h2>
+      <div class="space-y-3">
+        <article class="card p-4 flex gap-4 items-center">
+          <div class="w-14 h-14 rounded-2xl bg-caramel/15 text-caramelDark flex items-center justify-center shrink-0"><i data-lucide="sun" class="w-7 h-7"></i></div>
+          <div>
+            <h3 class="font-semibold">Утренний бодрый старт</h3>
+            <p class="text-sm text-roast/65">Скидка 20% на любой кофе до 10:00 по будням.</p>
+          </div>
+        </article>
+        <article class="card p-4 flex gap-4 items-center">
+          <div class="w-14 h-14 rounded-2xl bg-espresso text-cream flex items-center justify-center shrink-0"><i data-lucide="cake-slice" class="w-7 h-7"></i></div>
+          <div>
+            <h3 class="font-semibold">Кофе + десерт</h3>
+            <p class="text-sm text-roast/65">Круассан или чизкейк в подарок к двум напиткам.</p>
+          </div>
+        </article>
+        <article class="card p-4 flex gap-4 items-center">
+          <div class="w-14 h-14 rounded-2xl bg-latte text-roast flex items-center justify-center shrink-0"><i data-lucide="sparkles" class="w-7 h-7"></i></div>
+          <div>
+            <h3 class="font-semibold">Сезонный напиток</h3>
+            <p class="text-sm text-roast/65">Попробуйте новинку месяца со скидкой 15% для участников программы.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Точки -->
+    <section class="mt-9">
+      <h2 class="serif text-2xl font-bold mb-3">Точки</h2>
+      <div class="card divide-y divide-roast/10 overflow-hidden" id="points"></div>
+    </section>
+
+    <p class="text-center text-xs text-roast/40 mt-10">© Deja Brew</p>
+  </div>
+</main>
+
+<!-- ============================================================= -->
+<!-- МОДАЛКА: начисление                                            -->
+<!-- ============================================================= -->
+<div id="modal-reward" class="hidden fixed inset-0 z-50 modal-bg items-center justify-center p-5">
+  <div class="relative bg-milk rounded-[28px] w-full max-w-sm p-7 text-center shadow-2xl overflow-hidden cup-pop" id="reward-card">
+    <div id="confetti-box" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+    <div class="relative">
+      <div class="mx-auto w-20 h-20 rounded-full flex items-center justify-center mb-4" id="reward-icon-wrap" style="background: linear-gradient(135deg,#D69A4A,#A86C25);">
+        <i data-lucide="coffee" class="w-10 h-10 text-white" id="reward-icon"></i>
+      </div>
+      <h3 class="serif text-2xl font-bold" id="reward-title">+1 кофе!</h3>
+      <p class="mt-3 text-roast/80 text-lg leading-snug" id="reward-text"></p>
+      <button id="btn-reward-close" class="mt-6 w-full py-3.5 rounded-2xl bg-espresso text-cream font-semibold active:scale-[.98] transition">Отлично</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================= -->
+<!-- МОДАЛКА: сканер камеры                                         -->
+<!-- ============================================================= -->
+<div id="modal-scanner" class="hidden fixed inset-0 z-40 modal-bg items-center justify-center p-5">
+  <div class="bg-milk rounded-[28px] w-full max-w-sm p-5 shadow-2xl">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="serif text-xl font-bold">Сканер QR</h3>
+      <button id="btn-scanner-close" class="w-9 h-9 rounded-full bg-latte/70 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <div id="reader" class="w-full min-h-[260px] rounded-2xl overflow-hidden bg-espresso/90"></div>
+    <p id="scanner-status" class="mt-3 text-sm text-roast/70 text-center">Разрешите доступ к камере и наведите её на QR-код</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Логотип ---------- */
+  function logoSVG(size, light, compact) {
+    var cup = light ? '#F3D9A8' : '#2B1A12';
+    var text = light ? '#FBF5EA' : '#2B1A12';
+    var accent = '#C98A3E';
+    var w = compact ? size : size * 3.9;
+    var vbW = compact ? 64 : 250;
+    var word = compact ? '' :
+      '<text x="76" y="30" font-family="Playfair Display, Georgia, serif" font-weight="700" font-size="25" fill="' + text + '">Deja Brew</text>' +
+      '<text x="77" y="47" font-family="Inter, sans-serif" font-weight="600" font-size="9.5" letter-spacing="3.2" fill="' + accent + '">COFFEE HOUSE</text>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + size + '" viewBox="0 0 ' + vbW + ' 64" fill="none" role="img" aria-label="Deja Brew">' +
+      '<path class="steam" d="M22 18c0-4 4-4 4-8" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<path class="steam d2" d="M31 18c0-4 4-4 4-8" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<path class="steam d3" d="M40 18c0-4 4-4 4-8" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>' +
+      '<path d="M12 26h40v12a16 16 0 0 1-16 16h-8a16 16 0 0 1-16-16V26z" fill="' + cup + '"/>' +
+      '<path d="M52 30h3.5a6.5 6.5 0 0 1 0 13H52" stroke="' + cup + '" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<path d="M18 33h28" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<path d="M8 58h48" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round"/>' +
+      word + '</svg>';
+  }
+  document.querySelectorAll('.logo-slot').forEach(function (el) {
+    el.innerHTML = logoSVG(+el.dataset.size || 40, !!el.dataset.light, !!el.dataset.compact);
+  });
+
+  /* ---------- Определение экрана ---------- */
+  var params = new URLSearchParams(window.location.search);
+  var forceGuest = params.get('view') === 'guest' || params.get('scan') === 'true';
+
+  function isGuestMode() { return forceGuest || window.innerWidth <= 768; }
+
+  function applyView() {
+    var guest = isGuestMode();
+    document.getElementById('view-guest').classList.toggle('active', guest);
+    document.getElementById('view-barista').classList.toggle('active', !guest);
+    if (window.lucide) lucide.createIcons();
+  }
+
+  /* ---------- Состояние лояльности ---------- */
+  var CYCLE = 4;
+  var KEY = 'dejabrew_loyalty_v1';
+
+  function loadCount() {
+    try { var v = parseInt(localStorage.getItem(KEY), 10); return isNaN(v) ? 0 : Math.max(0, Math.min(CYCLE - 1, v)); }
+    catch (e) { return 0; }
+  }
+  function saveCount(n) { try { localStorage.setItem(KEY, String(n)); } catch (e) {} }
+
+  var count = loadCount();
+
+  function cupIcon(filled, gift) {
+    var fill = filled ? '#F3D9A8' : 'none';
+    var stroke = filled ? '#F3D9A8' : 'rgba(251,245,234,.35)';
+    var steam = filled ? '<path d="M17 9c0-2 2-2 2-4M24 9c0-2 2-2 2-4" stroke="#C98A3E" stroke-width="1.8" stroke-linecap="round"/>' : '';
+    var badge = gift ? '<circle cx="40" cy="12" r="8" fill="#C98A3E"/><path d="M36.5 12h7M40 8.5v7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>' : '';
+    return '<svg viewBox="0 0 48 52" class="w-full h-auto" fill="none">' + steam +
+      '<path d="M8 16h26v10a12 12 0 0 1-12 12h-2A12 12 0 0 1 8 26V16z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.2"/>' +
+      '<path d="M34 19h2a5 5 0 0 1 0 10h-2" stroke="' + stroke + '" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M5 46h32" stroke="' + stroke + '" stroke-width="2.2" stroke-linecap="round"/>' + badge + '</svg>';
+  }
+
+  function renderCard(animateIndex) {
+    var cups = document.getElementById('cups');
+    var html = '';
+    for (var i = 0; i < CYCLE; i++) {
+      var filled = i < count;
+      var gift = i === CYCLE - 1;
+      var anim = (animateIndex === i) ? ' cup-pop' : '';
+      html += '<div class="rounded-2xl p-2 ' + (filled ? 'bg-white/10' : 'bg-white/5') + anim + '" style="border:1px solid rgba(255,255,255,.08)">' + cupIcon(filled, gift) + '</div>';
+    }
+    cups.innerHTML = html;
+    var remaining = CYCLE - count;
+    document.getElementById('progress-num').textContent = count + ' / ' + CYCLE;
+    document.getElementById('progress-text').textContent = 'До бесплатного кофе: ' + remaining;
+    document.getElementById('progress-bar').style.width = (count / CYCLE * 100) + '%';
+  }
+
+  function plural(n) {
+    var a = Math.abs(n) % 100, b = a % 10;
+    if (a > 10 && a < 20) return 'кофе';
+    return 'кофе';
+  }
+
+  /* ---------- Конфетти ---------- */
+  function confetti() {
+    var box = document.getElementById('confetti-box');
+    box.innerHTML = '';
+    var colors = ['#C98A3E', '#F0C27A', '#2B1A12', '#EBDCC4', '#A86C25'];
+    for (var i = 0; i < 28; i++) {
+      var d = document.createElement('div');
+      d.className = 'confetti';
+      d.style.left = (Math.random() * 100) + '%';
+      d.style.background = colors[i % colors.length];
+      d.style.animation = 'fall ' + (1.6 + Math.random() * 1.4) + 's ease-in ' + (Math.random() * 0.5) + 's forwards';
+      box.appendChild(d);
+    }
+  }
+
+  /* ---------- Начисление ---------- */
+  function showModal(title, text, free) {
+    document.getElementById('reward-title').textContent = title;
+    document.getElementById('reward-text').textContent = text;
+    var icon = document.getElementById('reward-icon');
+    icon.setAttribute('data-lucide', free ? 'gift' : 'coffee');
+    var m = document.getElementById('modal-reward');
+    m.classList.remove('hidden'); m.classList.add('flex');
+    var card = document.getElementById('reward-card');
+    card.classList.remove('cup-pop'); void card.offsetWidth; card.classList.add('cup-pop');
+    if (window.lucide) lucide.createIcons();
+    confetti();
+    if (navigator.vibrate) { try { navigator.vibrate(free ? [80, 60, 80, 60, 160] : 80); } catch (e) {} }
+  }
+
+  function awardCoffee() {
+    count += 1;
+    if (count >= CYCLE) {
+      count = 0;
+      saveCount(0);
+      renderCard();
+      showModal('Бесплатный кофе! 🎉',
+        'Поздравляем! Это ваш 4-й кофе в Deja Brew — он бесплатный. Цикл начинается заново: до следующего бесплатного кофе осталось 4 кофе.', true);
+    } else {
+      saveCount(count);
+      renderCard(count - 1);
+      var left = CYCLE - count;
+      showModal('+1 кофе!',
+        'Вы купили 1 кофе в Deja Brew. До бесплатного кофе осталось: ' + left + ' ' + plural(left) + '!', false);
+    }
+  }
+
+  document.getElementById('btn-reward-close').addEventListener('click', function () {
+    var m = document.getElementById('modal-reward');
+    m.classList.add('hidden'); m.classList.remove('flex');
+  });
+
+  /* ---------- Сканер камеры ---------- */
+  var scanner = null;
+  var scanning = false;
+
+  function setStatus(t) { document.getElementById('scanner-status').textContent = t; }
+
+  function isValidDecoded(text) {
+    if (!text) return false;
+    try {
+      var u = new URL(text);
+      return u.searchParams.get('scan') === 'true' || u.searchParams.get('view') === 'guest';
+    } catch (e) {
+      return /scan=true/.test(text);
+    }
+  }
+
+  function closeScanner() {
+    var m = document.getElementById('modal-scanner');
+    var done = function () { m.classList.add('hidden'); m.classList.remove('flex'); scanning = false; };
+    if (scanner && scanning) {
+      scanner.stop().then(function () { scanner.clear(); done(); }).catch(done);
+    } else { done(); }
+  }
+
+  function openScanner() {
+    if (typeof Html5Qrcode === 'undefined') {
+      alert('Не удалось загрузить библиотеку сканера. Проверьте подключение к интернету.');
+      return;
+    }
+    var m = document.getElementById('modal-scanner');
+    m.classList.remove('hidden'); m.classList.add('flex');
+    setStatus('Запрашиваем доступ к камере…');
+    if (!scanner) scanner = new Html5Qrcode('reader');
+
+    scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: function (w, h) { var s = Math.floor(Math.min(w, h) * 0.75); return { width: s, height: s }; } },
+      function (decoded) {
+        if (!scanning) return;
+        if (isValidDecoded(decoded)) {
+          scanning = false;
+          scanner.stop().then(function () {
+            scanner.clear();
+            var mm = document.getElementById('modal-scanner');
+            mm.classList.add('hidden'); mm.classList.remove('flex');
+            awardCoffee();
+          }).catch(function () {
+            document.getElementById('modal-scanner').classList.add('hidden');
+            awardCoffee();
+          });
+        } else {
+          setStatus('Это не QR-код Deja Brew. Попробуйте ещё раз.');
+        }
+      },
+      function () { /* кадр без кода — игнорируем */ }
+    ).then(function () {
+      scanning = true;
+      setStatus('Наведите камеру на QR-код у бариста');
+    }).catch(function (err) {
+      scanning = false;
+      var msg = String(err || '');
+      if (!window.isSecureContext) {
+        setStatus('Камера работает только по https. Откройте страницу по защищённой ссылке.');
+      } else if (/denied|permission|NotAllowed/i.test(msg)) {
+        setStatus('Доступ к камере запрещён. Разрешите его в настройках браузера и повторите.');
+      } else if (/NotFound|Requested device/i.test(msg)) {
+        setStatus('Камера не найдена на этом устройстве.');
+      } else {
+        setStatus('Не удалось запустить камеру: ' + msg);
+      }
+    });
+  }
+
+  document.getElementById('btn-scan').addEventListener('click', openScanner);
+  document.getElementById('btn-scanner-close').addEventListener('click', closeScanner);
+
+  /* ---------- Точки ---------- */
+  var pointsHtml = '';
+  for (var p = 1; p <= 5; p++) {
+    pointsHtml += '<div class="flex items-center justify-between px-4 py-3.5">' +
+      '<div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-latte/70 text-roast flex items-center justify-center"><i data-lucide="store" class="w-5 h-5"></i></div>' +
+      '<span class="font-medium">Deja Brew — Точка ' + p + '</span></div>' +
+      '<span class="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Открыто</span></div>';
+  }
+  document.getElementById('points').innerHTML = pointsHtml;
+
+  /* ---------- Экран бариста: QR ---------- */
+  function buildQR() {
+    var url = window.location.origin + window.location.pathname + '?view=guest&scan=true';
+    if (window.location.origin === 'null' || window.location.protocol === 'file:') {
+      url = window.location.href.split('?')[0] + '?view=guest&scan=true';
+      document.getElementById('file-warning').classList.remove('hidden');
+    }
+    document.getElementById('qr-url').textContent = url;
+    var box = document.getElementById('qrcode');
+    box.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(box, {
+        text: url, width: 280, height: 280,
+        colorDark: '#2B1A12', colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+    } else {
+      box.textContent = 'Не удалось загрузить QR-библиотеку';
+    }
+  }
+
+  var d = new Date();
+  document.getElementById('today-date').textContent = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+
+  /* ---------- Старт ---------- */
+  applyView();
+  buildQR();
+  renderCard();
+  window.addEventListener('resize', applyView);
+
+  // Начисление при открытии по ссылке из QR
+  if (params.get('scan') === 'true') {
+    // убираем scan=true из адресной строки, чтобы обновление страницы не начисляло повторно
+    try { history.replaceState(null, '', window.location.pathname + '?view=guest'); } catch (e) {}
+    setTimeout(awardCoffee, 450);
+  }
+
+  if (window.lucide) lucide.createIcons();
+  window.addEventListener('load', function () { if (window.lucide) lucide.createIcons(); });
+})();
+</script>
+</body>
+</html>
